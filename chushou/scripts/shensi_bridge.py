@@ -63,9 +63,15 @@ def round_video_duration(value):
 
 def prompt_duration_seconds(prompt):
     """Read one segment's shot timecodes; never mistake a source offset for length."""
-    content = re.split(r"\[画面内容\]\s*[:：]", prompt)[-1]
+    # Separate card-local shots from source, music and sound cue timecodes.
+    sections = re.split(r"[\[【](?:画面内容|动作分镜序列)[\]】][ \t]*[:：]?", prompt)
+    if len(sections) > 2:
+        raise ValueError("检测到多个分镜正文，请按独立生成卡核对时间轴")
+    content = sections[-1]
+    if len(sections) == 2:
+        content = re.split(r"(?m)^[ \t]*[\[【](?:声音设计|连戏一致性|负面提示词)[\]】]", content, maxsplit=1)[0]
     code = r"\d{1,3}[:：]\d{2}(?:[:：]\d{2})?(?:\.\d+)?"
-    ranges = re.findall(r"[（(]\s*(" + code + r")\s*[-－—–~～]\s*(" + code + r")\s*[）)]", content)
+    ranges = re.findall(r"[（(]\s*(" + code + r")\s*[-－—–~～]\s*(" + code + r")\s*(?:[｜|][^）)\r\n]*)?[）)]", content)
     if not ranges:
         return None
 

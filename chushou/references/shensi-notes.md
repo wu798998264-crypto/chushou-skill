@@ -37,7 +37,7 @@
 
 ## 分段生成卡与独立草稿
 
-卡片使用真实文本节点及 `generationIntent:{channel:"video"}`。卡片正文仅写段号、标题、原片范围、预计秒数→整秒时长等导航信息，完整五项提示词只进入生成操作栏。资产列在源帧右侧，生成卡最右侧按段号纵排；参考节点共享并连到各自实际下游。
+卡片使用真实文本节点及 `generationIntent:{channel:"video"}`。卡片正文仅写段号、标题、原片范围、预计秒数→整秒时长等导航信息，所选导演的完整提示词只进入生成操作栏。资产列在源帧右侧，生成卡最右侧按段号纵排；参考节点共享并连到各自实际下游。
 
 新版草稿在 `canvas.coreGenerationDrafts[本段节点ID]`，不是旧 `/api/whiteboard/generation-drafts` 的scope/key；字段示意：
 
