@@ -32,5 +32,14 @@
     "Module 1.0.7 video_tab entry and compatible fallback; SHA-512/AES-CBC host helpers; fallback network limited to vas-lf-x.snssdk.com/video/fplay/",
     "Private local anonymous device cache; no imported cookies, accounts, favorite/history data",
     "playback.cjs retains only previously validated local MP4 preparation from fruitknife 2.0.0, commit e8e350787aa2ac63cdab9febaa85837010a5052a; no old network code"
-  ]
+  ],
+  "qualitySelection": {
+    "activePlayback": "Fruitknife 3.6.0 Windows x64 uses MyDouyin 0.3.21 for keyword search, validated share IDs, complete episode lists and selected episode downloads. Pinned revision and digest in mydouyin-build.json. Public-only 360p and local catalogs remain separate.",
+    "identityPolicy": "Dedicated persisted anonymous SDK profile, no reset/rotation after failure; no browser cookies or user login imported",
+    "verification": "2026-12-01 beast episode 4: complete 360p file, 354.267007 seconds, full HEVC/audio decode; see migration evidence for host acceptance",
+    "reviewedRelease": "fruitknife-3.1.6",
+    "reviewedAppModule": "1.0.13",
+    "tiers": ["360p", "480p", "540p", "720p", "1080p"],
+    "implementation": "Only the selected resolution is accepted. Check series, episode ID, number, access, full duration, audio, actual dimensions and full decode before publishing."
+  }
 }

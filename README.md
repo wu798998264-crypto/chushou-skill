@@ -2,6 +2,11 @@
 
 短视频复刻与漫剧制作双线工作流：支持红果短剧下载与逐集转写，也支持从神思移植的小说检索、章节抓取和小说改编。核对原作、确认改编大纲后写逐集剧本，再按要求转换分镜、准备资产与展开画布。安装后调用 **`$chushou`**，中文名称为 **触手**。原名「盗贼的极意」。
 
+## 复刻防碎切劈词与短剧更新 · v1.8.7
+
+- **复刻防碎切劈词**：参考视频复刻遇到原片在同一句连贯短台词中间做 0.5–1.5 秒极短硬切时，禁止在非自然停顿处将单句机械劈成多段带硬切的超短镜；优先合并为 1 个连贯推拉运镜一口气说完，确需切镜时仅落在天然停顿气口处拆分为 2 镜，或主镜说完后下一镜切纯无声反应特写，并同步精简 1 秒级快切镜视觉描写。原有单段默认 30 秒上限、双生产线与画布绑定流程保持不变。
+- **配套工作流同步**：同步水果刀 3.6.0（Windows x64 内置 MyDouyin 0.3.21 与独立播放组件、官网公开集 `--public-only` 360p 核验与本机/官网目录路由）、分镜宫格图预览落板、Neowow／跳跃视界画布说明、固定顶部工具栏写作编辑器及镜头运动取证脚本。
+
 ## 焚决导演联动 · v1.8.5
 
 制作或修订分镜时，触手直接读取已安装焚决的当前导演正文。剧情、动作、实机、MV、演唱、漫剧资产和高燃分析按任务选择，原有素材核对、确认和画布绑定流程保留。只做下载、转写或原样落板可以独立使用。
@@ -14,7 +19,7 @@
 
 **v1.8.4 短剧更新**：接入水果刀 3.1.2 六线路及网站备用取流。两轮空响应后冷却30分钟，后续任务不再重复等待；拒绝或限流仍停止。逐集核对、音视频完整解码、SHA-256及原创作规则保留。网站备用流可能为360p，按实际尺寸报告；不导入账号或Cookie，需要登录的集次明确提示。Windows本轮指定首集真实下载通过；Mac提供同步源码，本轮没有Mac实机下载结论。
 
-Windows x64 建议下载 [Windows 发布包](https://github.com/wu798998264-crypto/chushou-skill/releases/latest)，解压后将其中的 `chushou` 文件夹放进 `%USERPROFILE%\.codex\skills\`。包内包含云析 Java 核心和隔离 Electron 浏览器；需要 Python 3.11+，并单独安装 FFmpeg 和 FFprobe。已有同名技能请先备份，再合并安装。公开短视频可使用云析解析，遇验证码、登录或失效链接按实际情况处理。
+Windows x64 建议下载 [Windows 发布包](https://github.com/wu798998264-crypto/chushou-skill/releases/latest)，解压后将其中的 `chushou` 文件夹放进 `%USERPROFILE%\.codex\skills\`。包内包含云析 Java 核心、隔离 Electron 浏览器，以及水果刀 3.6.0 所需的 Windows x64 红果短剧组件（`mydouyin-hg.exe` 与 `hongguo-sdk-playback.exe`）；需要 Python 3.11+、Node.js 22+，并单独安装 FFmpeg 和 FFprobe。已有同名技能请先备份，再合并安装。公开短视频可使用云析解析，遇验证码、登录或失效链接按实际情况处理。
 
 也可以获取仓库源码：
 
@@ -22,7 +27,7 @@ Windows x64 建议下载 [Windows 发布包](https://github.com/wu798998264-cryp
 npx skills add wu798998264-crypto/chushou-skill --skill chushou -g
 ```
 
-Git 仓库与其源码 ZIP 不含云析 Windows 二进制运行库。使用源码安装后，如需云析，请从完整发布包中将 `chushou/yunx-port` 目录合并到安装好的同名技能目录。Linux 和 macOS 使用现有 yt-dlp 或直接媒体下载路径；云析打包运行组件目前仅提供 Windows x64。网络与各站点可用性以实际结果为准。
+Git 仓库与其源码 ZIP 不含云析及水果刀 Windows `.exe` 二进制运行库。使用源码安装后，如需云析或 Windows x64 红果短剧内置组件，请从完整发布包中将 `chushou/yunx-port` 及 `chushou/scripts/hongguo_vendor` 中的对应组件合并到安装好的同名技能目录。Linux 和 macOS 使用现有 yt-dlp、直接媒体下载或跨平台短剧脚本路径；Windows 二进制组件目前仅提供 Windows x64。网络与各站点可用性以实际结果为准。
 
 ## 使用示例
 
@@ -149,6 +154,6 @@ python chushou/scripts/canvas_bundle.py --plan plan.json --out-dir ./canvas-expo
 
 下载兼容性检查：`python -B chushou/scripts/test_hongguo_download.py`；只使用隔离合成数据。CI初始化并运行检查，CI配置存在不代表每个平台都已经实测通过。
 
-主要技能代码为MIT License；独立的 `scripts/hongguo_vendor/` 下载组件及其改动使用 GPL-3.0-only，全部对应源码和许可随包提供，详见其中的 `UPSTREAM.json` 与 `LICENSE`。不将该组件改授为MIT。
+主要技能代码为MIT License；独立的 `scripts/hongguo_vendor/` 下载组件及其改动使用 GPL-3.0-only，随包内含的 MyDouyin 0.3.21 与 `openhongguo` 0.4.1 按 Apache-2.0 发布，`hongguo-sdk-playback.exe` 按 GPL-3.0-only 发布，全部对应来源、校验信息与许可详见 `scripts/hongguo_vendor/` 中的 `UPSTREAM.json`、`NOTICE.txt`、`LICENSE`、`MYDOUYIN-LICENSE.txt` 及 `openhongguo/LICENSE`。不将这些组件改授为MIT。
 
 云析使用 YunX-Desktop 1.3.4，按 AGPL-3.0 发布；对应源码、许可证和 Java 许可位于 `chushou/yunx-port/resources/yunx/`。Electron 和其他随包依赖各自许可与声明随发布包提供，不能统一改授为 MIT。

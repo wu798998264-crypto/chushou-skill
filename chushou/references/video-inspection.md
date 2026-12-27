@@ -25,6 +25,10 @@ python scripts/inspect_video.py --video "参考视频.mp4" --out-dir "项目输�
 
 ## 连续动作复核
 
+有明显像素变化的镜头还提供 `motion_detail`。按列依次看，上排保留完整画面，下排放大同一位置。检查遮挡、进出画、取放道具及动作前后的背景。机位移动、字幕或闪光也会改变像素，结合全图辨认。屏幕文字有原色与浅色字增强两份结果，相邻时刻相同的文字可辅助读清，仍需核对原图。
+
+区间解码同时输出 `shot-ledger.json`。读取各候选镜头的起止秒数、采样帧原始 PTS 和 `shots/` 下的镜内图表。逐张辨认主体、背景、首尾动作与景别，再核对前后镜的切换；片段边缘、闪光和遮挡需回到原帧辨别。每张图只覆盖所列采样点。下半屏文字记录在 `screen_text`，附识别语言、采样位置和原始 OCR 结果；逐帧核对可见字幕，并与原声独立对时。
+
 `scripts/inspect_motion.py` 复用既有analysis.json中的源文件、真实视频流与FFmpeg路径，从源视频连续解码选取指定区间；通过select选帧、showinfo记录实际解码PTS，输出原分辨率图片和带PTS的联系表。它不采用插帧补帧，也不将请求seek时间冒充实际画面时间。
 
 ```text
@@ -43,6 +47,11 @@ python scripts/inspect_motion.py --analysis-file "项目/analysis/run目录/anal
 
 ## 逐镜事件记录与独立回看
 
+复杂动作按 shot-ledger 的 samples 顺序分别打开原始帧。支持多图的模型把首、中、末原图作为独立视觉输入，使用 individual_frame_review 提问。先对照道具与手的位置，再比较同一背景与人物尺度。跨镜结论需同时复看前镜末帧和后镜首帧。
+判断跨镜景别变化时，按 boundary_review 独立复看上镜末帧、本镜首／中／末帧。逐行指明哪些描述有对应帧；前景靠近、摄影机前移和由剪辑切换到近景分别核实。
+
+每镜的 `screen_motion.sheet` 按从左到右、从上到下排列至多六个时刻。`pairs` 保留相邻帧的实际时间及右、下为正的位移，单位是画面宽、高的百分比。先核对外围纹理是否来自背景，再看相对移动的局部区域。大面积人物、字幕、反光和景深变化均可能干扰匹配；证据不足时保留未知。估计只覆盖平移，向镜头靠近、缩放、旋转和真实机位仍需回看物体尺度与遮挡次序。命令行添加 `--faces` 可专项检查可见脸数，神思宿主使用 `faces:true`。 appearance_scale 给出可重新定位纹理的首末坐标与表观尺寸倍率，匹配稀少时留空。可见人物接近或摄影机前移难以区分时，可按需启用面部专项：face_size_change 比较首末人数相同的面框中位宽度，与同一固定背景的尺寸及遮挡顺序交叉核对。面部转向本身也会改变框宽。
+
 密集帧解决时间采样遗漏，不能自行保证方向、节奏和因果解释正确。写提示词前为每个真实镜头保存事件记录，连续镜头内按动作阶段分行；这些阶段不是新硬切。可用 [key-event-ledger.schema.json](key-event-ledger.schema.json)，参考 [本片飞虫抓狮的已观察片段示例](key-event-ledger.kunshou-example.json)。示例是局部证据，不代表整镜或全片已经验收；无需为了填表另造识别程序。
 
 每条记录需能回到真实帧：
@@ -56,4 +65,6 @@ python scripts/inspect_motion.py --analysis-file "项目/analysis/run目录/anal
 
 生成后用同一记录逐镜对照成片：入出画侧、动作链、速度／停顿、接触受力、机位／震动、资产外形／道具、光线材质与对白。列出具体差异及对应源PTS／生成时间，优先局部改词、补参考或可逆剪辑，不让用户从头人工查错；需重新付费生成时沿用技能的具体信息核对要求。自动抽帧与生成可以降低人工干预，不能承诺零遗漏或仅凭参数对齐宣布完全复刻。
 
-工具原理依据FFmpeg官方[select与aselect](https://ffmpeg.org/ffmpeg-filters.html#select_002c-aselect)及[showinfo](https://ffmpeg.org/ffmpeg-filters.html#showinfo)文档；输出PTS也需要视觉核对，脚本不会自动认出动作或切镜。
+工具原理依据FFmpeg官方[select与aselect](https://ffmpeg.org/ffmpeg-filters.html#select_002c-aselect)及[showinfo](https://ffmpeg.org/ffmpeg-filters.html#showinfo)文档；输出PTS也需要视觉核对，候选切点和屏幕文字均需回看，动作判断还需结合连续画面。
+
+先用原图与动作时序图完成逐镜动作、机位和字幕记录。需要回答可见面部数量、位置或核对遮挡时，再单独打开 Windows 的 face_sheet，并与同一时刻的原图核对。face_boxes 是原图像素的 x、y、宽、高。空框时仍可能有人；衣着、手势、道具和运动方向要回到原序列核实。

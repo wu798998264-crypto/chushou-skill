@@ -8,7 +8,7 @@ function fetchSync(p){
  allowed(p.url);if(p.body instanceof Uint8Array)p={...p,body:undefined,bodyBase64:Buffer.from(p.body).toString('base64')};
  const r=spawnSync(process.execPath,[path.join(__dirname,'guoapp-http.cjs')],{input:JSON.stringify(p),encoding:'utf8',maxBuffer:25*1024*1024,timeout:45000,windowsHide:true});
  let response;try{response=JSON.parse(r.stdout);}catch{}
- if(!response?.ok)throw Object.assign(Error(response?.error||r.error?.message||'红果网络请求失败'),{backoff:!!response?.backoff,oversized:!!response?.oversized});return response.result;
+ if(!response?.ok)throw Object.assign(Error(response?.error||r.error?.message||'红果网络请求失败'),{code:response?.code||'TRANSPORT',retryAfterMs:response?.retryAfterMs||0,backoff:!!response?.backoff,oversized:!!response?.oversized});return response.result;
 }
 function createProvider({cacheFile,fetchImpl=fetchSync}={}){
  const cache=new Map();let lockDepth=0;
@@ -33,13 +33,7 @@ function createProvider({cacheFile,fetchImpl=fetchSync}={}){
   catalogContext:()=>({}),isKnown:()=>false,reportProgress:()=>{}
  };
  const module={exports:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'guoapp.js'),'utf8'),{module,host},{filename:'guoapp-hongguo.js',timeout:5000});
- function seriesId(source){
-  const text=String(source).trim();if(/^\d{6,25}$/.test(text))return text;const match=text.match(/https:\/\/[^\s，,、"'）)】\]<>]+/i);if(!match)throw Error('请输入红果分享链接或已核对剧集编号');
-  const sourceUrl=allowed(match[0]),fromUrl=u=>{for(const key of ['video_series_id','series_id']){const v=u.searchParams.get(key);if(/^\d{6,25}$/.test(v||''))return v;}const m=u.pathname.match(/^\/(?:player|detail)\/(\d{6,25})(?:\/|$)/);return m?.[1];};
-  let id=fromUrl(sourceUrl);if(id)return id;const response=host.fetchText({url:String(sourceUrl),referer:'https://hongguoduanju.com/'});id=fromUrl(allowed(response.url));if(id)return id;
-  for(let value of [response.url,response.body]){for(let i=0;i<2;i++)try{value=decodeURIComponent(value);}catch{break;}const ids=[...value.matchAll(/(?:video_series_id|series_id)(?:["'\s:=]|%22|&quot;)+(\d{6,25})/g)].map(m=>m[1]);if(new Set(ids).size===1)return ids[0];}
-  throw Error('分享链接未返回唯一的整剧编号；未把单集或任意数字当作整剧');
- }
- return {api:module.exports,seriesId};
+ const identify=source=>require('./share-link.cjs').resolveShare(source,host.fetchText);
+ return {api:module.exports,identify,seriesId:source=>identify(source).id};
 }
 module.exports={createProvider,preserveIntegers,base64Decode};

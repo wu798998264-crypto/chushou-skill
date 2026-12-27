@@ -70,6 +70,56 @@ class BundleTests(unittest.TestCase):
             self.assertFalse(manifest["generation_submitted"])
             self.assertNotIn("provenance", manifest)
 
+    def test_preview_sequence_uses_segment_page_order(self):
+        for page in ("a", "b", "overview"):
+            (self.root / (page + ".png")).write_bytes(page.encode())
+            self.plan["assets"].append({"id": page, "kind": "image", "role": "storyboard-grid",
+                                        "path": page + ".png"})
+        self.plan["segments"][0]["storyboard_grids"] = ["b", "a", "b"]
+        self.write()
+        platform = next(name for name in bundle.PLATFORMS if name != "libtv")
+        root = bundle.export_bundle(self.path, self.root / "out", platform, None)
+        manifest = bundle.load_json(root / "manifest.json")
+        self.assertEqual([item["id"] for item in manifest["storyboard_previews"]], ["b", "a", "overview"])
+
+    def test_storyboards_are_preview_only_on_every_platform(self):
+        (self.root / "grid.png").write_bytes(b"storyboard-only")
+        self.plan["assets"].extend([
+            {"id": "grid", "kind": "image", "role": "storyboard-grid", "path": "grid.png"},
+            {"id": "alias", "kind": "image", "path": "grid.png"},
+            {"id": "legacy", "kind": "image", "name": "分镜宫格｜段02（仅供检阅）", "path": "grid.png"}])
+        self.plan["segments"].append(dict(self.plan["segments"][0], id="S02"))
+        self.plan["segments"][0]["storyboard_grids"] = ["grid"]
+        self.plan["segments"][1]["storyboard_grids"] = ["alias"]
+        self.write()
+        for platform in bundle.PLATFORMS:
+            keys = {"hero": "actor", "voice": "audio"} if platform == "libtv" else None
+            root = bundle.export_bundle(self.path, self.root / "out", platform, keys)
+            manifest = bundle.load_json(root / "manifest.json")
+            self.assertEqual([x["id"] for x in manifest["assets"]], ["voice", "hero"])
+            preview, = manifest["storyboard_previews"]
+            self.assertEqual(preview["segment_ids"], ["S01", "S02"])
+            self.assertTrue(preview["preview_only"])
+            self.assertEqual((root / preview["file"]).read_bytes(), b"storyboard-only")
+            reloaded, _ = bundle.validate(root / manifest["canvas_plan"])
+            self.assertEqual(reloaded["segments"], self.plan["segments"])
+            for sid in ("S01", "S02"):
+                meta = bundle.load_json(root / sid / "references.json")
+                self.assertEqual([x["label"] for x in meta["references"]], ["音频1", "图片1"])
+                self.assertEqual(meta["prompt_reference_sequence"], ["hero", "voice", "hero"])
+                self.assertNotIn("grid", (root / sid / "prompt.txt").read_text(encoding="utf8"))
+        with self.assertRaisesRegex(ValueError, "model bindings"):
+            bundle.export_bundle(self.path, self.root / "out", "libtv", {"grid": "node_key"})
+
+    def test_grid_alias_and_invalid_mapping_are_blocked_before_export(self):
+        self.plan["assets"].append({"id": "preview", "kind": "image", "path": "hero.png"})
+        for ids in (["preview"], ["voice"], ["absent"], "preview", None):
+            self.plan["segments"][0]["storyboard_grids"] = ids
+            self.write()
+            with self.assertRaises(ValueError):
+                bundle.export_bundle(self.path, self.root / "out")
+            self.assertFalse((self.root / "out").exists())
+
     def test_invalid_assets_or_timing_leave_no_export(self):
         for mode in ("missing", "duration", "unknown-marker"):
             with self.subTest(mode=mode):

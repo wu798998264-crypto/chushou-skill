@@ -2171,6 +2171,12 @@ function parseAppDetail(result, seriesId) {
     seenVideos.add(videoId);
     seenEpisodes.add(index);
     const chapter = chapterOf(seriesId, videoId, index);
+    chapter.duration = Number(video.duration);
+    chapter.locked = video.disable_play === true || String(video.disable_play) === "1" || video.disable_play === "true";
+    // Older drama lists use "1" for a video. Only the two model categories
+    // are playback types. Prefer a recognized series type, then the CLI default.
+    chapter.contentType = [mapString(video, "content_type"), mapString(detail, "content_type")]
+      .find(value => value === "1001" || value === "1004") || "1004";
     if (typeof video.vertical === "boolean") {
       chapter.vertical = video.vertical;
     }
@@ -4392,6 +4398,12 @@ function resolveAudioMedia(task) {
 }
 
 module.exports = {
+  // The desktop host verifies the full numeric catalog before selecting a source.
+  appDetail,
+  appMedia,
+  fetchTabMedia,
+  selectAppMedia,
+  parseRouterData,
   categories,
   validCategory,
   catalogPage,

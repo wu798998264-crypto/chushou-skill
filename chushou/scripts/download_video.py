@@ -26,7 +26,7 @@ import uuid
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from inspect_video import find_ffmpeg, find_ffprobe, metadata
+from inspect_video import find_ffmpeg, find_ffprobe, metadata, media_path
 
 SCRIPT_ROOT = Path(__file__).resolve().parent
 VIDEO_EXTENSIONS = {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".flv", ".ts", ".mpeg", ".mpg"}
@@ -46,6 +46,14 @@ PROVIDERS = {
 
 class DownloadError(ValueError):
     pass
+
+
+class IncompleteVideoError(DownloadError):
+    """A valid local video is shorter than its declared complete source."""
+    def __init__(self, message, actual, expected):
+        super().__init__(message)
+        self.actual = actual
+        self.expected = expected
 
 
 class PlaylistMediaError(DownloadError):
@@ -216,6 +224,11 @@ def yt_dlp_launcher(args):
         environment["PYTHONPATH"] = str(module_path) + (os.pathsep + environment["PYTHONPATH"] if environment.get("PYTHONPATH") else "")
         return [sys.executable, "-X", "utf8", "-m", "yt_dlp"], environment
     if importlib.util.find_spec("yt_dlp"):
+        from chushou_runtime import PACKAGES
+        if (PACKAGES / "yt_dlp").is_dir():
+            environment["PYTHONPATH"] = str(PACKAGES)
+        if os.environ.get("CHUSHOU_HOST_MODE") == "1":
+            return [sys.executable, "-I", "-B", "-X", "utf8", str(SCRIPT_ROOT / "host_entry.py"), "@yt-dlp"], environment
         return [sys.executable, "-X", "utf8", "-m", "yt_dlp"], environment
     executable = shutil.which("yt-dlp")
     if executable:
@@ -295,9 +308,9 @@ def validate_video(video, ffmpeg, ffprobe, expected_duration=None):
     if duration is None or not math.isfinite(duration) or duration <= 0:
         raise DownloadError("The downloaded file has no finite positive duration")
     if expected_duration and float(expected_duration) >= 90 and duration + 5 < float(expected_duration) * 0.5:
-        raise DownloadError("The downloaded file is far shorter than the reported source; suspected preview/truncation")
+        raise IncompleteVideoError("The downloaded file is far shorter than the reported source; suspected preview/truncation", duration, float(expected_duration))
     video_map = "0:" + str(info["video_stream_index"]) if info.get("video_stream_index") is not None else "0:v:0"
-    result = subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-protocol_whitelist", "file,pipe", "-i", str(video),
+    result = subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-protocol_whitelist", "file,pipe", "-i", media_path(video),
                              "-map", video_map, "-map", "0:a?", "-f", "null", "-"],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", shell=False)
     if result.returncode != 0:
@@ -370,10 +383,11 @@ def main():
     parser.add_argument("--timeout", type=int, default=30)
     parser.add_argument("--interval", type=float, default=1.0)
     parser.add_argument("--timestamps", help="Explicit comma-separated inspection timestamps")
+    parser.add_argument("--public-only", action="store_true", help="Only explicitly public Hongguo episodes at 360p")
     episodes = parser.add_mutually_exclusive_group()
     episodes.add_argument("--episodes", help="Hongguo episode selection, for example 1,3-5")
     episodes.add_argument("--all-episodes", action="store_true", help="Explicitly download the complete Hongguo episode list")
-    parser.add_argument("--quality", choices=("360p", "480p", "540p", "720p", "1080p"), default="1080p", help="Hongguo requested quality; actual quality is recorded")
+    parser.add_argument("--quality", choices=("360p", "480p", "540p", "720p", "1080p"), help="Require an exact Hongguo resolution; default prefers 720p and permits a verified full public 360p episode")
     args = parser.parse_args()
     root = None
     try:
@@ -382,7 +396,7 @@ def main():
         share_text = Path(args.source_file).read_text(encoding="utf-8-sig") if args.source_file else args.source
         from hongguo_provider import HongguoClient, is_hongguo_source
         if is_hongguo_source(share_text) and not (args.media_url or args.media_url_file):
-            if not (args.episodes or args.all_episodes):
+            if not (args.episodes or args.all_episodes or args.public_only):
                 series = HongguoClient(args.timeout).inspect(share_text)
                 print(json.dumps({"status": "selection_required", **series,
                                   "next_step": "Specify --episodes or --all-episodes; no episode has been downloaded"}, ensure_ascii=False, indent=2))
@@ -390,10 +404,10 @@ def main():
             from download_drama import download_selection
             result = download_selection(share_text, args.out_dir, args.episodes, args.all_episodes,
                                         args.quality, args.download_only, args.ffmpeg, args.ffprobe,
-                                        args.timeout, args.interval, args.timestamps)
+                                        args.timeout, args.interval, args.timestamps, public_only=args.public_only)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0 if result["selection_complete"] else 2
-        if args.episodes or args.all_episodes:
+        if args.episodes or args.all_episodes or args.public_only:
             raise DownloadError("Episode selection applies only to supported Hongguo sources")
         url = extract_url(share_text)
         media_value = Path(args.media_url_file).read_text(encoding="utf-8-sig").strip() if args.media_url_file else args.media_url

@@ -37,6 +37,8 @@
 
 ## 分段生成卡与独立草稿
 
+已有分镜宫格图默认随段落板，使用真实附件和独立的 `type:file, kind:image` 图片节点，命名“分镜预览 · 段号”。按 [画布适配](canvas-adapters.md) 复用，不添加生成意图、输入边或草稿。保存重读后核对预览未进入任何生成栏及通道快照；预览图只供人看。
+
 卡片使用真实文本节点及 `generationIntent:{channel:"video"}`。卡片正文仅写段号、标题、原片范围、预计秒数→整秒时长等导航信息，所选导演的完整提示词只进入生成操作栏。资产列在源帧右侧，生成卡最右侧按段号纵排；参考节点共享并连到各自实际下游。
 
 新版草稿在 `canvas.coreGenerationDrafts[本段节点ID]`，不是旧 `/api/whiteboard/generation-drafts` 的scope/key；字段示意：

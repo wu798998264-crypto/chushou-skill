@@ -28,6 +28,14 @@ def run(args):
                           text=True, encoding="utf-8", errors="replace", shell=False)
 
 
+def media_path(value):
+    """FFmpeg's Windows file protocol needs an extended path for deep jobs."""
+    path = str(Path(value).resolve())
+    if sys.platform == "win32" and len(path) >= 240 and not path.startswith("\\\\?\\"):
+        return "\\\\?\\UNC\\" + path[2:] if path.startswith("\\\\") else "\\\\?\\" + path
+    return path
+
+
 def executable(value):
     if not value:
         return None
@@ -95,7 +103,7 @@ def number(value):
 def metadata(video, ffmpeg, ffprobe):
     if ffprobe:
         result = run([ffprobe, "-v", "error", "-protocol_whitelist", "file,pipe", "-show_format", "-show_streams",
-                      "-of", "json", str(video)])
+                      "-of", "json", media_path(video)])
         if result.returncode == 0:
             try:
                 info = json.loads(result.stdout)
@@ -116,7 +124,7 @@ def metadata(video, ffmpeg, ffprobe):
                 }
             except (ValueError, TypeError):
                 pass
-    result = run([ffmpeg, "-nostdin", "-hide_banner", "-protocol_whitelist", "file,pipe", "-i", str(video)])
+    result = run([ffmpeg, "-nostdin", "-hide_banner", "-protocol_whitelist", "file,pipe", "-i", media_path(video)])
     log = result.stderr
     duration = re.search(r"Duration:\s*(\d+):(\d+):([\d.]+)", log)
     video_line = next((line for line in log.splitlines() if "Video:" in line

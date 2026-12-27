@@ -1,0 +1,11 @@
+MyDouyin 0.3.21, Apache-2.0. Source https://github.com/margbug01/MyDouyin/tree/0988d16ef8d35924d35a4448853a668673f5e02a
+Fruitknife integration uses the application's search, catalog and download functions with a private JSON interface, fixed visitor identity and exact quality checks. See MYDOUYIN-LICENSE.txt and mydouyin-build.json.
+
+hongguo-sdk-playback.exe, unmodified command-line tool, GPL-3.0-only.
+Release: https://github.com/jackotom/hongguo-drama/releases/tag/v9.6
+Corresponding source: https://github.com/jackotom/hongguo-drama/tree/v9.6/scripts/sdk-playback
+Build: https://github.com/jackotom/hongguo-drama/blob/v9.6/scripts/build-sdk-playback-win.ps1
+Notices: https://github.com/jackotom/hongguo-drama/blob/v9.6/THIRD-PARTY-NOTICES.md
+Windows x64 release ZIP SHA256: 5a2851a99a9383f45b0901d688fcd4e94fa1acdc0bd11ceb8c12d2ea47ef910c
+Executable SHA256: e928cccef53c6c146f99e490f6d63970a6d55791abd8095ea961e0fc3f839b8d
+Runtime input files are fetched on demand and verified against the upstream digests.

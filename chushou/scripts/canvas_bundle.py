@@ -21,7 +21,7 @@ NODE_KEY = re.compile(r"[^\s{}\x00-\x1f\x7f]+\Z")
 WINDOWS_RESERVED = {"con", "prn", "aux", "nul"} | {
     prefix + str(index) for prefix in ("com", "lpt") for index in range(1, 10)}
 TOKEN = re.compile(r"\{\{asset:([^{}]+)\}\}")
-PLATFORMS = ("generic", "shensi", "jimeng", "libtv")
+PLATFORMS = ("generic", "shensi", "jimeng", "libtv", "neowow", "tiaoyue")
 
 
 def load_json(path):
@@ -153,6 +153,46 @@ def validate_provenance(plan, assets):
                        "binding_status": "pending-platform-readback"} for edge in edges]}
 
 
+GRID_LABELS = {"storyboard-grid", "分镜宫格", "分镜宫格图", "分镜预览", "分镜九宫格"}
+
+
+def storyboard_previews(plan, assets):
+    """Preserve display-only art independently of the model's ordered inputs."""
+    grids = {}
+    for item in plan["assets"]:
+        title = str(item.get("name") or item.get("title") or "").strip()
+        if (any(str(item.get(key, "")).strip().lower().replace("_", "-") in GRID_LABELS
+                for key in ("role", "category"))
+                or re.match(r"^(?:分镜(?:宫格图?|预览|九宫格)|storyboard[-_ ]grid)(?:$|[\s·｜|:：_（(【#-]|段|\d)", title, re.I)):
+            grids[item["id"]] = []
+    for segment in plan["segments"]:
+        ids = segment.get("storyboard_grids", [])
+        if not isinstance(ids, list) or any(not isinstance(a, str) or a not in assets for a in ids):
+            raise ValueError("Unknown storyboard grid or invalid list: " + segment["id"])
+        for aid in dict.fromkeys(ids):
+            grids.setdefault(aid, []).append(segment["id"])
+    if not grids:
+        return {}
+    if any(assets[aid]["kind"] != "image" for aid in grids):
+        raise ValueError("Storyboard grids must be images")
+    if any(assets[aid]["path"].suffix.lower() not in
+           {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".avif"} for aid in grids):
+        raise ValueError("Unsupported storyboard image extension")
+    hashes = {assets[aid]["sha256"] for aid in grids}
+    # A second ID for the same bytes cannot turn a preview into an input.
+    aliases = {aid for aid, item in assets.items() if item["sha256"] in hashes}
+    if any(aliases.intersection(segment["refs"]) for segment in plan["segments"]):
+        raise ValueError("Storyboard previews cannot be generation references")
+    grid_nodes = {"asset:" + aid for aid in aliases}
+    if any(e["from"] in grid_nodes or e["to"] in grid_nodes
+           for e in plan.get("provenance", {}).get("edges", [])):
+        raise ValueError("Storyboard previews must be standalone image cards")
+    # Respect the editor's page sequence even when the assets were discovered
+    # in another order. Unassigned overview images follow the shot pages.
+    pages = dict.fromkeys(aid for seg in plan["segments"] for aid in seg.get("storyboard_grids", []))
+    return {aid: grids[aid] for aid in dict.fromkeys([*pages, *grids])}
+
+
 def validate(plan_path, max_duration=30):
     plan_path = Path(plan_path).resolve()
     plan = load_json(plan_path)
@@ -222,6 +262,7 @@ def validate(plan_path, max_duration=30):
         if set(TOKEN.findall(prompt)) != set(refs):
             raise ValueError("Prompt asset markers must match declared refs: " + sid)
     validate_provenance(plan, assets)
+    storyboard_previews(plan, assets)
     return plan, assets
 
 
@@ -230,6 +271,7 @@ def export_bundle(plan_path, out_dir, platform="generic", bindings=None, max_dur
         raise ValueError("Unsupported platform")
     plan, assets = validate(plan_path, max_duration)
     provenance = validate_provenance(plan, assets)
+    grids = storyboard_previews(plan, assets)
     bindings = {} if bindings is None else bindings
     if not isinstance(bindings, dict) or any(
             aid not in assets or not isinstance(key, str) or not NODE_KEY.fullmatch(key)
@@ -237,8 +279,11 @@ def export_bundle(plan_path, out_dir, platform="generic", bindings=None, max_dur
         raise ValueError("Bindings must map known assets to actual node keys")
     identities_by_key = {}
     keys_by_identity = {}
+    grid_hashes = {assets[aid]["sha256"] for aid in grids}
     for aid, key in bindings.items():
         identity = assets[aid]["sha256"]
+        if identity in grid_hashes:
+            raise ValueError("Storyboard previews do not take model bindings")
         if key in identities_by_key and identities_by_key[key] != identity:
             raise ValueError("A native node key cannot bind different media")
         if identity in keys_by_identity and keys_by_identity[identity] != key:
@@ -336,6 +381,47 @@ def export_bundle(plan_path, out_dir, platform="generic", bindings=None, max_dur
         dump(folder / "graph.json", graph)
         manifest["provenance"] = {"graph": "provenance/graph.json", "status": "prepared",
                                   "native_binding_verified": False, "analysis_only": True}
+    if grids:
+        previews = {}
+        folder = root / "_previews"
+        folder.mkdir()
+        for aid, segment_ids in grids.items():
+            asset = assets[aid]
+            sha = asset["sha256"]
+            if sha not in previews:
+                suffix = asset["path"].suffix.lower()
+                target = folder / (sha + suffix)
+                shutil.copyfile(asset["path"], target)
+                if digest(target) != sha:
+                    raise ValueError("Storyboard preview changed: " + aid)
+                previews[sha] = {"id": aid, "kind": "image", "role": "storyboard-grid",
+                                 "preview_only": True, "sha256": sha, "segment_ids": [],
+                                 "file": target.relative_to(root).as_posix()}
+            grouped = previews[sha]["segment_ids"]
+            grouped.extend(sid for sid in segment_ids if sid not in grouped)
+        manifest["storyboard_previews"] = list(previews.values())
+        # Keep previews out of the ordinary reference inventory. Re-import a
+        # separate portable plan, with local paths only and no native bindings.
+        portable = {k: plan[k] for k in ("schema", "profile_name", "profileId", "model", "resolution",
+                    "default_resolution", "provenance") if k in plan}
+        portable["assets"] = []
+        for item in plan["assets"]:
+            aid = item["id"]
+            if aid not in exported_assets and aid not in grids:
+                continue
+            record = {k: item[k] for k in ("id", "kind", "name", "title", "category",
+                      "duration_seconds") if k in item}
+            if aid in grids:
+                record.update(role="storyboard-grid", path=previews[assets[aid]["sha256"]]["file"])
+            else:
+                record["path"] = exported_assets[aid]["file"]
+            record["sha256"] = assets[aid]["sha256"]
+            portable["assets"].append(record)
+        portable["segments"] = [{k: seg[k] for k in ("id", "title", "prompt", "refs",
+            "duration_seconds", "aspect_ratio", "resolution", "model", "profile_name",
+            "profileId", "revision_of", "storyboard_grids") if k in seg} for seg in plan["segments"]]
+        dump(root / "canvas-plan.json", portable)
+        manifest["canvas_plan"] = "canvas-plan.json"
     dump(root / "manifest.json", manifest)
     return root
 
