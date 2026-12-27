@@ -5,4 +5,6 @@ runtime/
 .env.*
 *.log
 dist/
+!chushou/scripts/hongguo_vendor/openhongguo/dist/
+!chushou/scripts/hongguo_vendor/openhongguo/dist/*
 .release-tools/
